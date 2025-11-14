@@ -1,0 +1,124 @@
+
+*--------------------------------------------------------------
+* Pre-layout SPICE (Eldo/Spice) netlist for AOI322 (dynamic)
+* - Timing measurements triggered from CLK (precharge/evaluate)
+*--------------------------------------------------------------
+
+* Models (TT corner typical)
+*.include /modelfile_65nm/typNtypP.cir
+* optional corners:
+.include /modelfile_65nm/maxNmaxP.cir
+*.include /modelfile_65nm/minNminP.cir
+
+* AOI322 transistor-level subckt (exported netlist you posted)
+.include aoi322.src.net
+
+* Instantiate the AOI322 subckt
+* .SUBCKT aoi322 A B C D E F G clk gnd out vdd
+X1 A B C D E F G CLK gnd out vdd aoi322
+
+* Simulation control / PVT
+.param SUPPLY = 1.32
+.param tend = 1000n
+.temp = 125
+
+* Output load
+Cload out gnd 20f
+
+* Power rails (instance name 'vd' used for I(vd) measurements)
+vd vdd 0 SUPPLY
+vgnd gnd 0 0
+
+*V_CLK CLK gnd PULSE (0 SUPPLY 0 10p 10p 5n 10n )
+*V_A A gnd PULSE (0 SUPPLY 0 10p 10p 10n 20n )
+*V_B B gnd PULSE (0 SUPPLY 0 10p 10p 20n 40n )
+*V_C C gnd PULSE (0 SUPPLY 0 10p 10p 40n 80n )
+*V_D D gnd PULSE (0 SUPPLY 0 10p 10p 80n 160n )
+*V_E E gnd PULSE (0 SUPPLY 0 10p 10p 160n 320n )
+*V_F F gnd PULSE (0 SUPPLY 0 10p 10p 320n 640n )
+*V_G G gnd PULSE (0 SUPPLY 0 10p 10p 640n 1280n )
+
+
+
+* CLK: also transitions 0 -> 1 at 12ns (simultaneous with A,D,F)
+VCLK CLK gnd PULSE(0 SUPPLY 12n 10p 10p 20n 40n)
+
+* //For Fall Contamination delay
+* Inputs that will be HIGH at 12ns (start HIGH and remain high for long)
+* These pulses start at logic 1 and go low only later (period >> 12ns)
+*V_B B gnd PULSE(SUPPLY SUPPLY 0n 10p 10p 100n 200n)   
+*V_C C gnd PULSE(SUPPLY SUPPLY 0n 10p 10p 100n 200n)  
+*V_E E gnd PULSE(SUPPLY SUPPLY 0n 10p 10p 100n 200n)  
+*V_G G gnd PULSE(SUPPLY SUPPLY 0n 10p 10p 100n 200n)
+
+* Inputs that will transition 0 -> 1 at 12ns (simultaneously): A, D, F
+*V_A A gnd PULSE(0 SUPPLY 10n 10p 10p 20n 40n)    
+*V_D D gnd PULSE(0 SUPPLY 10n 10p 10p 20n 40n) 
+*V_F F gnd PULSE(0 SUPPLY 10n 10p 10p 20n 40n)
+
+
+* //For Fall Propagation delay
+*V_B B gnd PULSE(SUPPLY SUPPLY 0n 10p 10p 100n 200n)   
+*V_A A gnd PULSE(SUPPLY SUPPLY 0n 10p 10p 100n 200n)  
+*V_E E gnd PULSE(0 0 0n 10p 10p 100n 200n)  
+*V_G G gnd PULSE(0 0 0n 10p 10p 100n 200n)
+*V_D D gnd PULSE(0 0 0n 10p 10p 20n 200n)
+*V_F F gnd PULSE(0 0 0n 10p 10p 20n 200n)
+*V_C C gnd PULSE(0 SUPPLY 10n 10p 10p 20n 40n) 
+
+
+* //For Worst Static Power-1
+V_D D gnd PULSE(0 SUPPLY 14n 10p 10p 20n 40n)
+V_A A gnd PULSE(0 0 0n 10p 10p 100n 200n)  
+V_E E gnd PULSE(0 0 0n 10p 10p 100n 200n) 
+V_G G gnd PULSE(0 0 0n 10p 10p 100n 200n)
+V_B B gnd PULSE(0 0 0n 10p 10p 100n 200n)
+V_F F gnd PULSE(0 0 0n 10p 10p 100n 200n)
+V_C C gnd PULSE(0 0 0n 10p 10p 100n 200n) 
+
+* Probing
+.probe v(*) v(X1.*)
+.probe i(*)
+
+*--------------------------------------------------------------
+* Measurements
+*--------------------------------------------------------------
+
+* Falling propagation delay (input goes 0->1, output goes 1->0)
+.measure tran fall_propagation_delay
++ TRIG v(CLK) VAL='SUPPLY/2' RISE=1
++ TARG v(out) VAL='SUPPLY/2' FALL=1
+
+* Falling contamination delay (input 0->1, output 1->0)
+.measure tran fall_contamination_delay
++ TRIG v(CLK) VAL='SUPPLY/2' RISE=1
++ TARG v(out) VAL='SUPPLY/2' FALL=1
+
+* Rise and fall times at output
+.measure tran trise
++ TRIG v(out) VAL='0.2*SUPPLY' RISE=1
++ TARG v(out) VAL='0.8*SUPPLY' RISE=1
+
+.measure tran tfall
++ TRIG v(out) VAL='0.8*SUPPLY' FALL=1
++ TARG v(out) VAL='0.2*SUPPLY' FALL=1
+
+* Average propagation delay
+*.measure delay param = '(tplh + tphl)/2'
+
+
+
+* //For Worst Static Power-1
+
+*.measure tran Leakage_charge1 INTEG 'abs(I(vd))' FROM=18n TO=28n
+*.measure Leakage_curr1 param 'Leakage_charge1/(10n)'
+*.measure tran P_static1 PARAM = 'Leakage_curr1 * SUPPLY'
+
+
+* -----------------------
+* Transient analysis
+* -----------------------
+.tran 1p tend
+
+.end
+
